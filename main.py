@@ -83,6 +83,72 @@ def parse():
     
     return parser.parse_args()
 
+def calculate_instance_occlusion(gt_masks):
+    """
+    For every instance in every image, calculates the maximum 
+    percentage of its area that is covered by any other single instance.
+    """
+    all_occ_scores = []
+    for masks in gt_masks:
+        n = masks.shape[0]
+        if n <= 1:
+            all_occ_scores.append(np.array([0.0] * n))
+            continue
+        
+        scores = []
+        for i in range(n):
+            mask_i = masks[i].astype(bool)
+            area_i = np.sum(mask_i)
+            max_overlap = 0
+            for j in range(n):
+                if i == j: continue
+                # Calculate how much of instance I is covered by instance J
+                intersection = np.logical_and(mask_i, masks[j].astype(bool)).sum()
+                overlap_ratio = intersection / area_i if area_i > 0 else 0
+                max_overlap = max(max_overlap, overlap_ratio)
+            scores.append(max_overlap)
+        all_occ_scores.append(np.array(scores))
+    return all_occ_scores
+
+def run_occlusion_analysis(p_masks, p_labels, p_scores, gt_masks, gt_labels, occ_scores):
+    """
+    Bins the ground truth instances by their occlusion levels and runs evaluation.
+    """
+    # Define bins: (lower_bound, upper_bound)
+    bins = [(0.0, 0.0), (0.001, 0.25), (0.25, 0.50), (0.50, 1.0)]
+    bin_labels = ["No Overlap", "Low (1-25%)", "Medium (25-50%)", "High (>50%)"]
+    
+    bin_results = []
+
+    for (low, high), label in zip(bins, bin_labels):
+        filtered_gt_masks = []
+        filtered_gt_labels = []
+        
+        for m, l, o in zip(gt_masks, gt_labels, occ_scores):
+            # Select only the instances within the current overlap/occlusion bin
+            keep_indices = np.where((o >= low) & (o <= high))[0]
+            
+            if len(keep_indices) > 0:
+                filtered_gt_masks.append(m[keep_indices])
+                filtered_gt_labels.append(l[keep_indices])
+            else:
+                # Evaluator expects an entry for every image, even if empty
+                filtered_gt_masks.append(np.empty((0, m.shape[1], m.shape[2])))
+                filtered_gt_labels.append(np.array([]))
+
+        print(f"Evaluating instances with {label} occlusion...")
+        res = eval_instance_segmentation_voc(
+            p_masks, p_labels, p_scores,
+            filtered_gt_masks, filtered_gt_labels, iou_thresh=0.5
+        )
+        
+        bin_results.append({
+            "Occlusion_Level": label,
+            "mAP": res['map'] if res['map'] is not None else 0.0
+        })
+        
+    return bin_results
+    
 def print_func(string):
     if torch.distributed.get_rank() == 0:
         print(string)
@@ -349,8 +415,13 @@ if __name__ == '__main__':
     if args.resume:
         if os.path.isfile(args.resume):
             print_func("=> loading checkpoint '{}'".format(args.resume))
-            ckpt = torch.load(args.resume, map_location='cpu')['model']
-            model.load_state_dict(new_dict, strict=True)
+            checkpoint = torch.load(args.resume, map_location=device)
+            
+            # The save_checkpoint function saves the model under the 'model' key
+            if 'model' in checkpoint:
+                model.load_state_dict(checkpoint['model'], strict=True)
+            else:
+                model.load_state_dict(checkpoint, strict=True)
         else:
             print_func("=> no checkpoint found at '{}'".format(args.resume))
 
@@ -404,6 +475,6 @@ if __name__ == '__main__':
     print_func("...Training Start \n")
     print_func(args)
     
-    #validate()
+    validate()
     train()
     

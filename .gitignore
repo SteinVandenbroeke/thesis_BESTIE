@@ -127,3 +127,11 @@ dmypy.json
 
 # Pyre type checker
 .pyre/
+
+generated_validation/
+pretrained_models/
+your_dataset_root_path/
+dataset
+checkpoints/
+your_dataset_root_path
+
