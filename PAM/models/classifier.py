@@ -45,7 +45,7 @@ class PAM(nn.Module):
     
 class VGG(nn.Module):
 
-    def __init__(self, features, num_classes=20, 
+    def __init__(self, features, num_classes=200, 
                  alpha=0.7, init_weights=True):
         
         super(VGG, self).__init__()
@@ -77,7 +77,7 @@ class VGG(nn.Module):
         self.extra_conv1 = nn.Conv2d(512, 512, kernel_size=3, padding=1)
         self.extra_conv2 = nn.Conv2d(512, 512, kernel_size=3, padding=1)
         self.extra_conv3 = nn.Conv2d(512, 512, kernel_size=3, padding=1)
-        self.extra_conv4 = nn.Conv2d(512, 20, kernel_size=1)
+        self.extra_conv4 = nn.Conv2d(512, 200, kernel_size=1)
         
         self.pam = PAM(alpha)
         self.relu = nn.ReLU(inplace=True)
@@ -154,7 +154,7 @@ class VGG(nn.Module):
     
     def fc(self, x):
         x = F.avg_pool2d(x, kernel_size=(x.size(2), x.size(3)), padding=0)
-        x = x.view(-1, 20)
+        x = x.view(-1, 200)
         return x
     
     
@@ -237,8 +237,8 @@ cfg = {
 }
 
 
-def vgg16_pam(pretrained=True, alpha=0.7):
-    model = VGG(make_layers(cfg['D1']), alpha=alpha)
+def vgg16_pam(pretrained=True, alpha=0.7, num_classes=200):
+    model = VGG(make_layers(cfg['D1']), alpha=alpha, num_classes=200)
     
     if pretrained:
         model.load_state_dict(model_zoo.load_url(model_urls['vgg16']), strict=False)

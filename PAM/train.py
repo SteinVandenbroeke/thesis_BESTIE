@@ -27,7 +27,7 @@ def get_arguments():
     parser = argparse.ArgumentParser(description='PAM pytorch implement')
     parser.add_argument("--root_dir", type=str, default='', help='Directory of training images')
     parser.add_argument("--dataset", type=str, default='voc')
-    parser.add_argument("--batch_size", type=int, default=5)
+    parser.add_argument("--batch_size", type=int, default=60)
     parser.add_argument("--input_size", type=int, default=384)
     parser.add_argument("--crop_size", type=int, default=321)
     parser.add_argument("--num_classes", type=int, default=20)
@@ -35,7 +35,7 @@ def get_arguments():
     parser.add_argument("--weight_decay", type=float, default=0.0005)
     parser.add_argument("--decay_points", type=str, default='5,10')
     parser.add_argument("--epoch", type=int, default=15)
-    parser.add_argument("--num_workers", type=int, default=2)
+    parser.add_argument("--num_workers", type=int, default=6)
     parser.add_argument('--show_interval', default=50, type=int, help='interval of showing training conditions')
     parser.add_argument('--save_interval', default=5, type=int, help='interval of save checkpoint models')
     parser.add_argument('--save_folder', default='checkpoints/test', help='Location to save checkpoint models')
@@ -45,7 +45,7 @@ def get_arguments():
 
 
 def get_model(args):
-    model = vgg16_pam(pretrained=True, alpha=args.alpha) 
+    model = vgg16_pam(pretrained=True, num_classes=200, alpha=args.alpha) 
 
     model = model.cuda()
     model = torch.nn.DataParallel(model).cuda()
@@ -75,7 +75,7 @@ def train(current_epoch):
     
     """ learning rate decay """
     res = reduce_lr(args, optimizer, current_epoch)
-
+    total_loss = 0
     for img, label, _ in train_loader:
         label = label.to('cuda', non_blocking=True)
         img = img.to('cuda', non_blocking=True)
@@ -89,6 +89,7 @@ def train(current_epoch):
         optimizer.zero_grad()
         loss.backward()
         optimizer.step()
+        total_loss += loss.item()
 
         """ average meter """
         cls_acc_metric.update(logit, label)
@@ -106,11 +107,27 @@ def train(current_epoch):
                   'Loss {loss.val:.4f} ({loss.avg:.4f}) '.format(
                     current_epoch, curr_iter%len(train_loader), len(train_loader),
                     optimizer.param_groups[0]['lr'], cls_acc, loss=losses))
+    # ====== ADD THIS BLOCK AT THE VERY END OF THE FUNCTION ======
+    avg_loss = total_loss / len(train_loader)
+    
+    # Write the epoch and loss to a CSV file
+    import os
+    log_file = 'checkpoints/PAM/loss_log.csv'
+    
+    # Add a header if it's the first epoch
+    if current_epoch == 1 and not os.path.exists(log_file):
+        with open(log_file, 'w') as f:
+            f.write("Epoch,Train_Loss\n")
+            
+    # Append the data
+    with open(log_file, 'a') as f:
+        f.write(f"{current_epoch},{avg_loss:.4f}\n")
+    # ============================================================
 
     
 if __name__ == '__main__':
     args = get_arguments()
-    
+    print(args)
     n_gpu = torch.cuda.device_count()
     
     args.batch_size *= n_gpu

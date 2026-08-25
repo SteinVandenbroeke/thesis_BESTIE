@@ -1,0 +1,19 @@
+Method,Evaluation_Type,IoU,mAP
+All Masks,Class-Aware,0.3,16.632033235864604
+All Masks,Class-Agnostic,0.3,30.79646551863054
+Best Mask,Class-Aware,0.3,18.549714055893823
+Best Mask,Class-Agnostic,0.3,35.64030279565782
+Combined Mask,Class-Aware,0.3,15.704169409899341
+Combined Mask,Class-Agnostic,0.3,93.9051064669573
+All Masks,Class-Aware,0.5,12.173907717572183
+All Masks,Class-Agnostic,0.5,16.083379953168222
+Best Mask,Class-Aware,0.5,14.511669845527209
+Best Mask,Class-Agnostic,0.5,19.55289739687635
+Combined Mask,Class-Aware,0.5,13.029556546386848
+Combined Mask,Class-Agnostic,0.5,66.07501541376111
+All Masks,Class-Aware,0.75,2.634177771657026
+All Masks,Class-Agnostic,0.75,1.5215642353257242
+Best Mask,Class-Aware,0.75,3.5115179061101864
+Best Mask,Class-Agnostic,0.75,1.9969011097400673
+Combined Mask,Class-Aware,0.75,3.241366846450046
+Combined Mask,Class-Agnostic,0.75,10.784560450982712

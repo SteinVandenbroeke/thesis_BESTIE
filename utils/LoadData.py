@@ -89,7 +89,7 @@ def get_dataset(args, mode):
 
 
 class VOCDataset(Dataset):
-    def __init__(self, datalist_file, root_dir, num_classes=20, 
+    def __init__(self, datalist_file, root_dir, num_classes=201, 
                  transform=None, sup='cls', sigma=8, point_thresh=0.5):
         
         self.num_classes = num_classes
@@ -235,7 +235,7 @@ class VOCTestDataset(Dataset):
     def read_labeled_image_list(self, root_dir, data_list):
         img_dir = os.path.join(root_dir, "JPEGImages")
         mask_dir = os.path.join(root_dir, "SegmentationObjectAug")
-        point_dir = os.path.join(root_dir, "Center_points")
+        point_dir = os.path.join(root_dir, "Peak_points")
             
         with open(data_list, 'r') as f:
             lines = f.read().splitlines()
@@ -267,7 +267,7 @@ class VOCTestDataset(Dataset):
                 points = [p.strip().split(" ") for p in points]
                 points = [ [float(p[0]), float(p[1]), int(p[2]), float(p[3])] for p in points]
                 # point (x_coord, y_coord, class-idx, conf)
-                
+                print("num_classes",self.num_classes)
                 points_cls = [[] for _ in range(self.num_classes)]
                 for (x, y, cls, _ ) in points:
                     points_cls[cls].append((y, x))

@@ -127,3 +127,17 @@ dmypy.json
 
 # Pyre type checker
 .pyre/
+
+data
+.ipynb_checkpoints
+.run_venv
+checkpoints
+
+../../COCO_BESTIE/
+PAM/scripts
+PAM/visualizations
+PAM/visualizations_old
+checkpoints-Copy1
+../../thesis_BAS-Extension/
+../../thesis_CIM/
+../../../irn/

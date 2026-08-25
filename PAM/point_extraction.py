@@ -20,7 +20,7 @@ def get_arguments():
     parser.add_argument("--batch_size", type=int, default=1)
     parser.add_argument("--input_size", type=int, default=384)
     parser.add_argument("--crop_size", type=int, default=321)
-    parser.add_argument("--num_classes", type=int, default=20)
+    parser.add_argument("--num_classes", type=int, default=200)
     parser.add_argument("--num_workers", type=int, default=2)
     parser.add_argument('--checkpoint', default='checkpoints/PAM/ckpt_15.pth', help='Location to save checkpoint file')
     parser.add_argument('--save_dir', default='Peak_points', help='save dir for peak points')
@@ -102,10 +102,11 @@ if __name__ == '__main__':
             img_name = img_name.split("/")[-1][:-4]
             label = label[0].cpu().detach().numpy()
             valid_label = np.nonzero(label)[0]
-
+            print("test", valid_label, "done")
             with open(os.path.join(args.save_dir, "%s.txt" % img_name), 'w') as peak_txt:
                 for l in valid_label:
                     for conf, x, y in zip(peak_conf[l], peak_x[l], peak_y[l]):
+                        print("sad")
                         if conf < args.conf_thresh:
                             break
 
