@@ -51,6 +51,7 @@ class VGG(nn.Module):
         super(VGG, self).__init__()
         
         self.features = features
+        self.num_classes = num_classes # Store num_classes to use in forward/fc
         
         self.layer1_conv1 = features[0]
         self.layer1_conv2 = features[2]
@@ -77,7 +78,9 @@ class VGG(nn.Module):
         self.extra_conv1 = nn.Conv2d(512, 512, kernel_size=3, padding=1)
         self.extra_conv2 = nn.Conv2d(512, 512, kernel_size=3, padding=1)
         self.extra_conv3 = nn.Conv2d(512, 512, kernel_size=3, padding=1)
-        self.extra_conv4 = nn.Conv2d(512, 20, kernel_size=1)
+        
+        # FIXED: Replaced hardcoded 20 with self.num_classes
+        self.extra_conv4 = nn.Conv2d(512, self.num_classes, kernel_size=1)
         
         self.pam = PAM(alpha)
         self.relu = nn.ReLU(inplace=True)
@@ -154,7 +157,8 @@ class VGG(nn.Module):
     
     def fc(self, x):
         x = F.avg_pool2d(x, kernel_size=(x.size(2), x.size(3)), padding=0)
-        x = x.view(-1, 20)
+        # FIXED: Replaced hardcoded 20 with self.num_classes
+        x = x.view(-1, self.num_classes)
         return x
     
     
@@ -236,9 +240,10 @@ cfg = {
     'E': [64, 64, 'M', 128, 128, 'M', 256, 256, 256, 256, 'M', 512, 512, 512, 512, 'M', 512, 512, 512, 512, 'M'],
 }
 
-
-def vgg16_pam(pretrained=True, alpha=0.7):
-    model = VGG(make_layers(cfg['D1']), alpha=alpha)
+# FIXED: Added num_classes parameter here
+def vgg16_pam(pretrained=True, num_classes=20, alpha=0.7):
+    # FIXED: Passed num_classes to VGG definition
+    model = VGG(make_layers(cfg['D1']), num_classes=num_classes, alpha=alpha)
     
     if pretrained:
         model.load_state_dict(model_zoo.load_url(model_urls['vgg16']), strict=False)
@@ -248,7 +253,8 @@ def vgg16_pam(pretrained=True, alpha=0.7):
 if __name__ == '__main__':
     import copy
     
-    model = vgg16(pretrained=True)
+    # Just a small fix to the test block if you run this file directly
+    model = vgg16_pam(pretrained=True, num_classes=20)
     print()
     
     print(model)
@@ -260,4 +266,3 @@ if __name__ == '__main__':
     out = model(input, label)
     
     print(out[1].shape)
-    

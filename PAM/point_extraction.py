@@ -11,7 +11,7 @@ import argparse
 import torch.nn as nn
 
 from models.classifier import vgg16_pam
-from utils.LoadData import test_data_loader
+from utils.LoadData import all_data_loader
 
 def get_arguments():
     parser = argparse.ArgumentParser(description='PAM pytorch implement')
@@ -20,7 +20,7 @@ def get_arguments():
     parser.add_argument("--batch_size", type=int, default=1)
     parser.add_argument("--input_size", type=int, default=384)
     parser.add_argument("--crop_size", type=int, default=321)
-    parser.add_argument("--num_classes", type=int, default=20)
+    parser.add_argument("--num_classes", type=int, default=80)
     parser.add_argument("--num_workers", type=int, default=2)
     parser.add_argument('--checkpoint', default='checkpoints/PAM/ckpt_15.pth', help='Location to save checkpoint file')
     parser.add_argument('--save_dir', default='Peak_points', help='save dir for peak points')
@@ -66,22 +66,34 @@ if __name__ == '__main__':
     args = get_arguments()
     os.makedirs(args.save_dir, exist_ok=True)
 
-    model = vgg16_pam(alpha=args.alpha)
+    model = vgg16_pam(num_classes=args.num_classes, alpha=args.alpha) 
 
     state = torch.load(args.checkpoint, map_location='cpu')
     model.load_state_dict(state['model'], strict=True)
 
-    model.eval()
-    model.cuda()
+    # 1. Wrap the model in DataParallel BEFORE sending it to the GPU
+    if torch.cuda.device_count() > 1:
+        print(f"Let's use {torch.cuda.device_count()} GPUs!")
+        model = nn.DataParallel(model)
 
-    data_loader = test_data_loader(args)
+    model.eval()
+    
+    # 2. Use .to('cuda') instead of .cuda() as a best practice
+    model.to('cuda')
+
+    data_loader = all_data_loader(args)
 
     with torch.no_grad():
 
+        print("Going over every thing")
         for idx, (img, label, meta) in enumerate(data_loader):
             img_name = meta['img_name'][0]
             ori_W, ori_H = int(meta['ori_size'][0]), int(meta['ori_size'][1])
             print("[%03d/%03d] %s" % (idx, len(data_loader), img_name), end='\r')
+
+            if idx % 10000 == 0:
+                print('Current index check: ', idx) 
+
 
             label = label.to('cuda', non_blocking=True)
             img = img.to('cuda', non_blocking=True)

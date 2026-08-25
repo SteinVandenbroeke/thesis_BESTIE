@@ -22,12 +22,11 @@ from utils.avgMeter import AverageMeter
 from utils.LoadData import train_data_loader
 from utils.Metrics import Cls_Accuracy
 
-
 def get_arguments():
     parser = argparse.ArgumentParser(description='PAM pytorch implement')
     parser.add_argument("--root_dir", type=str, default='', help='Directory of training images')
     parser.add_argument("--dataset", type=str, default='voc')
-    parser.add_argument("--batch_size", type=int, default=5)
+    parser.add_argument("--batch_size", type=int, default=60)
     parser.add_argument("--input_size", type=int, default=384)
     parser.add_argument("--crop_size", type=int, default=321)
     parser.add_argument("--num_classes", type=int, default=20)
@@ -45,7 +44,7 @@ def get_arguments():
 
 
 def get_model(args):
-    model = vgg16_pam(pretrained=True, alpha=args.alpha) 
+    model = vgg16_pam(pretrained=True, num_classes=args.num_classes, alpha=args.alpha) 
 
     model = model.cuda()
     model = torch.nn.DataParallel(model).cuda()

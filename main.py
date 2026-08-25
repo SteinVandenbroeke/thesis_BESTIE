@@ -27,8 +27,8 @@ from utils.loss import Weighted_L1_Loss, Weighted_MSELoss, DeepLabCE
 from utils.utils import AverageMeter, get_ins_map, get_ins_map_with_point
 
 import chainercv
-from chainercv.datasets import VOCInstanceSegmentationDataset
-from chainercv.evaluations import eval_instance_segmentation_voc
+from chainercv.datasets import VOCInstanceSegmentationDataset, COCOInstanceSegmentationDataset
+from chainercv.evaluations import eval_instance_segmentation_voc, eval_instance_segmentation_coco
 
 def str2bool(v):
     return v.lower() in ("yes", "y", "true", "t", "1")
@@ -42,7 +42,7 @@ def parse():
     parser.add_argument("--backbone", type=str, default='resnet50', choices=["resnet50", "resnet101", "hrnet34", "hrnet48"])
     parser.add_argument("--batch_size", type=int, default=16)
     parser.add_argument("--crop_size", type=int, default=416)
-    parser.add_argument("--num_classes", type=int, default=20)
+    parser.add_argument("--num_classes", type=int, default=80)
     parser.add_argument("--lr", type=float, default=5e-5)
     parser.add_argument("--weight_decay", type=float, default=0)
     parser.add_argument("--train_iter", type=int, default=50000)
@@ -79,7 +79,7 @@ def parse():
     parser.add_argument("--random_seed", type=int, default=1)
     parser.add_argument("--gpu", type=int, default=0)
     parser.add_argument("--world_size", type=int, default=1)
-    parser.add_argument("--local_rank", type=int, default=int(os.environ["LOCAL_RANK"]))
+    parser.add_argument("--local_rank", type=int, default=int(os.environ.get("LOCAL_RANK", 0)))
     
     return parser.parse_args()
 
@@ -113,13 +113,13 @@ def train():
     end = time.time()
     epoch = 0
 
+    data_iter = iter(train_loader)
     for cur_iter in range(1, args.train_iter+1):
         
         try:
             img, label, seg_map, center_map, offset_map, weight, point_list = next(data_iter)
-        except Exception as e:
-            print_func("   [LOADER ERROR] " + str(e))
-            
+        except StopIteration as e:
+            # Re-initialize iter if exhausted
             epoch += 1
             data_iter = iter(train_loader)
             img, label, seg_map, center_map, offset_map, weight, point_list = next(data_iter)
@@ -215,9 +215,11 @@ def train():
         if cur_iter % args.val_freq == 0:
             val_score = validate()
             
-            if args.local_rank == 0 and val_score['map'] > best_AP:
-                best_AP = val_score['map']
-                print('\n Best mAP50, iteration : %d, mAP50 : %.2f \n' % (cur_iter, best_AP))
+            # Accommodate mapping since coco evaluation might return dict with different primary keys
+            map_score = val_score.get('map', val_score.get('map/iou=0.50:0.95/all/100', 0))
+            if args.local_rank == 0 and map_score > best_AP:
+                best_AP = map_score
+                print('\n Best mAP, iteration : %d, mAP : %.2f \n' % (cur_iter, best_AP))
 
                 save_path = os.path.join(args.save_folder, 'best.pt')
                 save_checkpoint(save_path, model)
@@ -230,13 +232,14 @@ def train():
         save_checkpoint(save_path, model)
         
     val_score = validate()
+    map_score = val_score.get('map', val_score.get('map/iou=0.50:0.95/all/100', 0))
 
-    if args.local_rank == 0 and val_score['map'] > best_AP:
-        best_AP = val_score['map']
-        print('\n Best mAP50, iteration : %d, mAP50 : %.2f \n' % (cur_iter, best_AP))
+    if args.local_rank == 0 and map_score > best_AP:
+        best_AP = map_score
+        print('\n Best mAP, iteration : %d, mAP : %.2f \n' % (cur_iter, best_AP))
 
         model_file = os.path.join(args.save_folder, 'best.pt')
-        save_checkpoint(save_path, model)
+        save_checkpoint(model_file, model)
 
         
 def validate():
@@ -285,20 +288,29 @@ def validate():
         pred_masks, pred_labels, pred_scores = [], [], []
         
         for fname in ins_gt_ids:
+            fname = str(fname).zfill(12)
+            if not os.path.exists(f'{val_dir}/{fname}.pickle'):
+               continue 
             with open(f'{val_dir}/{fname}.pickle', 'rb') as f:
                 dat = pickle.load(f)
                 pred_masks.append(dat['pred_mask'])
                 pred_labels.append(dat['pred_label'])
                 pred_scores.append(dat['pred_score'])
         
-        ap_result = eval_instance_segmentation_voc(pred_masks, 
-                                                   pred_labels, 
-                                                   pred_scores,
-                                                   ins_gt_masks, 
-                                                   ins_gt_labels, 
-                                                   iou_thresh=0.5)
+        if args.dataset == 'voc':
+            ap_result = eval_instance_segmentation_voc(pred_masks, 
+                                                       pred_labels, 
+                                                       pred_scores,
+                                                       ins_gt_masks, 
+                                                       ins_gt_labels, 
+                                                       iou_thresh=0.5)
+        elif args.dataset == 'coco':
+            ap_result = eval_instance_segmentation_coco(pred_masks, 
+                                                        pred_labels, 
+                                                        pred_scores,
+                                                        ins_gt_masks, 
+                                                        ins_gt_labels)
         
-        #print(ap_result)
         os.system(f"rm -rf {val_dir}")
         
     torch.distributed.barrier()
@@ -350,7 +362,7 @@ if __name__ == '__main__':
         if os.path.isfile(args.resume):
             print_func("=> loading checkpoint '{}'".format(args.resume))
             ckpt = torch.load(args.resume, map_location='cpu')['model']
-            model.load_state_dict(new_dict, strict=True)
+            model.load_state_dict(ckpt, strict=True)
         else:
             print_func("=> no checkpoint found at '{}'".format(args.resume))
 
@@ -366,7 +378,7 @@ if __name__ == '__main__':
     train_sampler = DistributedSampler(train_dataset, num_replicas=n_gpus, rank=args.local_rank)
     train_loader = DataLoader(train_dataset, 
                               batch_size=batch_per_gpu,
-                              num_workers=args.num_workers, 
+                            num_workers=args.num_workers, 
                               pin_memory=True, 
                               sampler=train_sampler, 
                               drop_last=True)
@@ -394,9 +406,16 @@ if __name__ == '__main__':
     
     if args.val_freq != 0 and args.local_rank == 0:
         print("...Preparing GT dataset for evaluation")
-        ins_dataset = VOCInstanceSegmentationDataset(split='val', data_dir=args.root_dir)
-
+        
+        # ---> Dynamically load the dataset matching the args flag <---
+        if args.dataset == 'voc':
+            ins_dataset = VOCInstanceSegmentationDataset(split='val', data_dir=args.root_dir)
+        elif args.dataset == 'coco':
+            ins_dataset = COCOInstanceSegmentationDataset(split='val', data_dir=args.root_dir)
+            
         ins_gt_ids = ins_dataset.ids
+        
+        # ChainerCV returns tuples for examples, (img, mask, label) usually maps to indices (0, 1, 2)
         ins_gt_masks = [ins_dataset.get_example_by_keys(i, (1,))[0] for i in range(len(ins_dataset))]
         ins_gt_labels = [ins_dataset.get_example_by_keys(i, (2,))[0] for i in range(len(ins_dataset))]
     
@@ -404,6 +423,4 @@ if __name__ == '__main__':
     print_func("...Training Start \n")
     print_func(args)
     
-    #validate()
     train()
-    

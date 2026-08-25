@@ -127,3 +127,11 @@ dmypy.json
 
 # Pyre type checker
 .pyre/
+
+
+PAM/checkpoints
+PAM/checkpoints1
+PAM/visualizations
+checkpoints
+coco_dataset
+
