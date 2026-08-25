@@ -72,7 +72,7 @@ def parse():
     parser.add_argument('--val_freq', default=1000, type=int, help='interval of model validation')
     parser.add_argument("--val_thresh", type=float, default=0.1, help='threhsold for instance-groupping in validation phase')
     parser.add_argument("--val_kernel", type=int, default=41, help='kernsl size for point extraction in validation phase')
-    parser.add_argument('--val_flip', type=str2bool, default=True, help='enable flip test-time augmentation in vadliation phase')
+    parser.add_argument('--val_flip', type=str2bool, default=False, help='enable flip test-time augmentation in vadliation phase')
     parser.add_argument('--val_clean', type=str2bool, default=False, help='cleaning pseudo-labels using image-level labels')
     parser.add_argument('--val_ignore', type=str2bool, default=False, help='ignore')
     
@@ -110,6 +110,7 @@ def calculate_instance_occlusion(gt_masks):
         all_occ_scores.append(np.array(scores))
     return all_occ_scores
 
+    
 def run_occlusion_analysis(p_masks, p_labels, p_scores, gt_masks, gt_labels, occ_scores):
     """
     Bins the ground truth instances by their occlusion levels and runs evaluation.
